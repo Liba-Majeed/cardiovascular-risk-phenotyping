@@ -56,6 +56,7 @@ pip install -r requirements.txt
 ```
 
 Then run the notebooks **in order** (Restart + Run All for each). Every notebook reads the files written by the ones before it.
+**Quick option:** all intermediate files (`data/processed/`, `results/`) are included in the repository, so any notebook can also be run on its own. For example, `10_figures.ipynb` regenerates every figure and table in a few seconds without re-running the analysis.
 
 | # | Notebook | What it does | Main outputs |
 |---|---|---|---|
@@ -99,7 +100,6 @@ Each re-runs the whole pipeline from imputation onwards:
 `HeartDisease` and the hospital (`source`) are removed before imputation, scaling, PCA, autoencoder training, clustering and the choice of k, and this is enforced with `assert` statements in every notebook. They are used only in the evaluation steps. The diagnosis was used once during data preparation, only to verify the hospital matching and to audit Kaggle's filled values.
 
 ## Reproducibility notes
-
 - All random steps use fixed seeds (42 unless stated).
 - Raw data files are never edited; every derived file is created by code.
 - Autoencoder outputs can differ in the last decimal places between computers (floating-point arithmetic). In testing on a second machine, latent codes differed by at most 0.006 and the resulting clusters were identical (ARI = 1.0). KNN imputation can differ slightly between library versions when neighbour distances are tied, so use the exact versions in `requirements.txt`.
