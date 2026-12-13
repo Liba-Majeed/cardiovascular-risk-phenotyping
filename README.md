@@ -106,8 +106,7 @@ Each re-runs the whole pipeline from imputation onwards:
 
 ## Data sources and licences
 
-- fedesoriano (2021). *Heart Failure Prediction Dataset*. Kaggle. https://www.kaggle.com/datasets/fedesoriano/heart-failure-prediction (licence: see the dataset page)
-- Janosi, A., Steinbrunn, W., Pfisterer, M., Detrano, R. (1989). *Heart Disease* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C52P4X (CC BY 4.0)
+- fedesoriano (2021). *Heart Failure Prediction Dataset*. Kaggle. https://www.kaggle.com/datasets/fedesoriano/heart-failure-prediction (Open Database License (ODbL) v1.0; contents © original authors). Derived data files in this repository are shared under the same licence.
 
 ## Use of AI tools
 
