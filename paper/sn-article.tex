@@ -1,0 +1,375 @@
+%% Manuscript for COMP6601 Project II, prepared in the official Springer Nature LaTeX template (sn-jnl)
+%% Target journal: Health Information Science and Systems (Springer Nature)
+%% The journal asks for numbered references in square brackets and recommends the [iicol] (two-column) option.
+
+\documentclass[pdflatex,sn-mathphys-num,iicol]{sn-jnl}
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+
+
+%% Writing notes: blue text in square brackets. Replace each note with your own paragraphs,
+%% then delete the note. Search for "\note{" to find any that are left.
+\newcommand{\note}[1]{\textcolor{blue}{[#1]}}
+
+\begin{document}
+
+\title[Patients or hospitals?]{Patients or hospitals? Linear and nonlinear compression for clustering coronary artery disease patients from four hospitals}
+
+\author*[1]{\fnm{Liba Majeed} \sur{Shaikh}}\email{s160098@student.squ.edu.om}
+
+\affil*[1]{\orgdiv{Department of Computer Science, College of Science}, \orgname{Sultan Qaboos University}, \orgaddress{\city{Muscat}, \country{Oman}}}
+
+%% Abstract: 150-250 words, structured (Purpose, Methods, Results, Conclusion), no citations
+\abstract{\textbf{Purpose:} Patients with coronary artery disease (CAD) are frequently grouped using unsupervised clustering, but public multi-hospital data can conceal site effects and leakage. This study evaluates PCA for linear compression against an autoencoder for nonlinear compression, and assesses whether the clusters reflect the patients or the hospitals the patients come from.
+
+\textbf{Methods:} The Kaggle Heart Failure Prediction dataset, with 918 patients across 4 hospitals, was used. We reconstructed each patient's hospital of origin, and restored and re-imputed 514 diagnosis-encoded cells with KNN without using the diagnosis. PCA and an autoencoder with 7 dimensions were compared against a Raw baseline, and clustering was performed using k-Means and Agglomerative clustering. Clusters were judged on bootstrap stability, CAD link and hospital link, including CAD gaps within hospitals, and five sensitivity analyses were run.
+
+\textbf{Results:} PCA and the autoencoder tied on compression. k-Means was stable for all representations, unlike Agglomerative clustering. PCA clusters were partly hospital-driven, with a hospital V of 0.41 and a CAD V of 0.49. The autoencoder was less hospital-driven, with a hospital V of 0.23, but 1 of 5 seeds gave clinically meaningless clusters. Within-hospital CAD gaps ranged from 40 to 64 points. Kaggle's diagnosis-encoded filled-in values inflated the CAD link from 0.42 to 0.60.
+
+\textbf{Conclusion:} Clustering showed a trade-off: PCA gave the same result every time but was hospital-driven, while the autoencoder was less hospital-driven but depended on the seed. The clusters reflect both patients and hospitals, and data origin, imputation, site effects and stability must be evaluated before trusting clusters.}
+
+\keywords{Unsupervised clustering, Autoencoder, Principal component analysis, Coronary artery disease, Site effects, Data leakage}
+
+\keywords{Unsupervised learning, Patient clustering, Autoencoder, Principal component analysis, Data leakage, Multi-site data}
+
+\maketitle
+
+%% Course requirement: first-page footnote naming the target journal
+{\let\thefootnote\relax\footnotetext{Prepared for submission to: \textit{Health Information Science and Systems} (Springer Nature).}}
+
+%% ============================================================
+\section{Introduction}\label{sec:intro}
+%% ~800 words
+
+Cardiovascular disease is the primary cause of death worldwide. It accounted for 19.8 million deaths in 2022, about 32\% of all deaths~\cite{who2025cvd}. Coronary artery disease (CAD) refers to the build-up of fatty plaque inside the coronary arteries, causing them to narrow and restrict the flow of oxygen-rich blood to the heart. The presence of CAD can be confirmed with angiography. Machine learning models are widely used to predict heart disease, but most of them use supervised learning~\cite{srivastava2024,kumar2024}. Furthermore, clustering algorithms are used to find subgroups of patients without labels~\cite{meijs2023,sun2022}. Many studies use public datasets that are assumed to be clean, such as the Kaggle Heart Failure Prediction dataset, which has 918 patients and is used in nearly 2,000 notebooks~\cite{fedesoriano2021}.
+
+However, two issues often go unnoticed: the dataset could be affected by site effects, or it could contain hidden leakage. This dataset pools data from four hospitals with very different CAD rates, ranging from 36\% to 94\%, and different patterns of missing data. Clusters emerging from such data could end up reflecting the hospital and not the patients~\cite{zech2018,bayer2022}. Kaggle filled 514 missing cells in the dataset using the CAD diagnosis~\cite{stoner2026audit}. The effect of such leakage on unsupervised clustering has not been tested~\cite{kapoor2023leakage}. In addition, PCA and autoencoder comparisons often assess each compression method in its own space; hence the scores are not comparable~\cite{alkhayrat2020}.
+
+Therefore, this study is guided by three research questions. Research question one asks whether nonlinear compression performed by an autoencoder gives better patient clusters than linear compression performed by PCA. The second research question asks whether the clusters represent the patients or the hospitals the patients come from. Lastly, the third research question asks whether problems hidden inside the data, such as Kaggle's leaked fills, make the clusters look more clinically relevant than they actually are.
+
+The primary contributions of this study are as follows. The hospital of origin was reconstructed and confirmed for all 918 patients. The 514 cells encoded with the diagnosis were restored and re-imputed without using the diagnosis. A fair PCA vs autoencoder benchmark was performed, where both were given the same input and the same 7 dimensions. They were both compared against the same Raw baseline and evaluated in a shared space. The resulting clusters were judged on stability and clinical relevance, and the autoencoder was run with five seeds. Furthermore, an explicit hospital check was performed, where the clusters' link with the hospital and the CAD gaps within single hospitals were analysed. The decision rules were fixed before running any sensitivity analyses. The effect of the leak on unsupervised clusters was measured: the CAD link inflated from 0.42 to 0.60, while Cleveland, which had no filled-in values, showed little inflation and served as a natural control. All of the code used in the study is publicly available on GitHub. Section~2 evaluates related work, Section~3 describes the data, Section~4 the methodology and Section~5 the experimental setup; Section~6 presents the results, Section~7 discusses them, and Section~8 concludes the study.
+
+%% ============================================================
+\section{Related work}\label{sec:related}
+%% ~900 words; grouped by approach; each group ends with its limitation
+
+\subsection{Supervised prediction of heart disease}\label{sec:rw-supervised}
+
+The majority of the work done on heart disease uses supervised machine learning, where models are trained to predict whether a patient has heart disease (yes or no) from patient features. Srivastava et al.~\cite{srivastava2024} review logistic regression, random forest and feature engineering on the UCI Cleveland data, and report an accuracy of up to 98.5\% for random forest. Kumar et al.~\cite{kumar2024} compare six classifiers, SVM, KNN, decision tree, random forest, naive Bayes and logistic regression, and find that SVM and random forest beat the rest. They split the data, using 80\% for training and 20\% for testing. Shaikh et al.~\cite{shaikh2027} use the same Kaggle dataset as this study and run a logistic regression model, achieving an accuracy of 86\%, with ExerciseAngina and ST\_Slope Flat as the strongest drivers. They treat the Kaggle dataset as complete. A limitation shared by all is that they use supervised learning, where the label builds the model, and they report high accuracy scores on small public datasets with very little information on how the data was preprocessed or how missing values were handled; hence the data is taken at face value.
+
+\subsection{Unsupervised phenotyping in clinical cohorts}\label{sec:rw-unsupervised}
+
+Unsupervised learning has also been used to find subgroups of patients without using disease labels. Urban et al.~\cite{urban2022} analysed 381 acute heart failure patients using 63 clinical and biochemical features, and performed k-medoids clustering with $k$ chosen by the Davies--Bouldin index. Miotto et al.~\cite{miotto2016} developed ``Deep Patient'', a stack of denoising autoencoders trained on the electronic health records of around 700,000 patients from Mount Sinai. The learned representation was able to predict 78 diseases in 76,214 test patients better than the raw records. Beaulieu-Jones and Greene~\cite{beaulieujones2016} combined denoising autoencoders and random forests on ALS clinical trial data. The model was most useful when only a few patients had good labels, and the compressed representation made clustering for new disease subtypes possible. Meijs et al.~\cite{meijs2023} reviewed 34 heart failure clustering studies and found hierarchical clustering to be the most common method. Only 8 of the 34 studies were externally validated, and none shared their code. Sun et al.~\cite{sun2022} reviewed 47 studies, in which hierarchical clustering was used in 46.8\%, and only 6 of the 47 studies were externally validated. A common limitation across these studies is that the clusters are rarely checked for stability or for site effects, i.e.\ where the patients come from, and very few are validated on other data.
+
+\subsection{Dimensionality reduction and deep clustering}\label{sec:rw-dr}
+
+Khalid and Prieto-Alhambra~\cite{khalid2019} used autoencoders for feature selection and then ran clustering on health records of anti-osteoporosis drug users. They dropped the patients with missing data. Khamis et al.~\cite{khamis2025} used PCA with fuzzy c-means on 236 adults and identified 4 cardiometabolic risk clusters, chosen based on internal metrics. Alkhayrat et al.~\cite{alkhayrat2020} compared PCA, which retained 20 components with 90\% of the variance, with an autoencoder, and then ran k-Means on both representations for 100,000 customers. The autoencoder scored best, but each method was scored in its own space. Grinsztajn et al.~\cite{grinsztajn2022} showed that simpler methods, such as tree-based models, often work better than deep learning models on tabular data. The clustering studies share several limitations: they were judged mainly by internal metrics, often in each method's own space, so the scores are not comparable with each other. Moreover, there are no stability checks and no checks of where the patients come from.
+
+\subsection{Site effects, leakage and audits of this dataset}\label{sec:rw-leakage}
+
+A separate line of work shows that hidden problems in the data can make machine learning results look better than they are. Zech et al.~\cite{zech2018} found that deep learning models trained on chest X-rays partly learned which hospital an image came from, and performed worse when evaluated on new hospitals. Bayer et al.~\cite{bayer2022} reviewed methods to correct site effects in multi-site data; unresolved site effects can distort ML results. Kapoor and Narayanan~\cite{kapoor2023leakage} found that leakage affected at least 294 papers across 17 fields, and once the leakage was corrected, complex models often performed no better than simple models such as logistic regression. The Stoner audit on GitHub~\cite{stoner2026audit} found that Kaggle's filled-in values in the dataset used in this study encode the diagnosis, and that reverting these values lowered random forest accuracy from 86.4\% to 79.3\%. Pattabhi~\cite{pattabhi2026} suggested in a preprint that the chest pain codes in the UCI data may be stored in reverse. Most of this work focuses on supervised models and imaging, and the misleading effect of site effects and leakage on unsupervised clusters of tabular data has rarely been tested. This study addresses this gap.
+
+\subsection{Position of this study}\label{sec:rw-position}
+
+This study brings the gaps above together. It combines a fair PCA vs autoencoder comparison, where both are given the same input and the same 7 dimensions and are compared against the same Raw baseline, and all the clusters are judged in one shared space. The clusters are judged on stability and clinical meaning, not on internal metrics alone. We also run an explicit hospital check by measuring the link of the clusters with the hospital and the CAD gaps within each hospital. Lastly, we test whether Kaggle's leaked fills make the unsupervised clusters appear more clinically relevant than they actually are.
+
+\begin{table*}[t]
+\caption{Summary of related work.}\label{tab:related}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}lllll@{}}
+\toprule
+Study & Data & Method & Metric & Main result \\
+\midrule
+Srivastava et al.~\cite{srivastava2024} & UCI Cleveland & LR, RF (review) & Accuracy & RF up to 98.5\% \\
+Kumar et al.~\cite{kumar2024} & Heart disease data & Six classifiers & Accuracy & SVM, RF best \\
+Shaikh et al.~\cite{shaikh2027} & Kaggle 918 & Logistic regression & Accuracy & 86\% \\
+Urban et al.~\cite{urban2022} & 381 AHF patients & k-medoids & Davies--Bouldin & Phenotype clusters \\
+Miotto et al.~\cite{miotto2016} & 700k EHRs & Denoising autoencoder & Disease prediction & Beat raw features \\
+Beaulieu-Jones \& Greene~\cite{beaulieujones2016} & ALS trial data & Denoising AE + RF & Classification, survival & Best with few labels \\
+Meijs et al.~\cite{meijs2023} & 34 HF studies & Review & -- & 8/34 externally validated \\
+Sun et al.~\cite{sun2022} & 47 HF studies & Review & -- & 6/47 externally validated \\
+Khalid \& Prieto-Alhambra~\cite{khalid2019} & EHR, drug users & AE + clustering & Internal & Missing data dropped \\
+Khamis et al.~\cite{khamis2025} & 236 adults & PCA + fuzzy c-means & Silhouette & 4 risk clusters \\
+Alkhayrat et al.~\cite{alkhayrat2020} & 100k customers & PCA vs AE + k-Means & Silhouette, DB & AE best (own space) \\
+Zech et al.~\cite{zech2018} & Chest X-rays & CNN & AUC & Learned the hospital \\
+Stoner~\cite{stoner2026audit} & Kaggle 918 & Audit, RF & Accuracy & 86.4\% $\rightarrow$ 79.3\% \\
+This study & Kaggle 918 + UCI & PCA vs AE + k-Means/Agglo & Stability, V, NMI & Trade-off; site and leak effects \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+%% ============================================================
+\section{Data}\label{sec:data}
+%% ~800 words
+
+\subsection{Source, licence and composition}\label{sec:data-source}
+
+The ``Heart Failure Prediction'' dataset (2021) is sourced from Kaggle and was uploaded by fedesoriano~\cite{fedesoriano2021}. It was built from the UCI repository by combining five datasets collected at four hospitals~\cite{janosi1989}. The five datasets had 1,190 records in total; 272 duplicates were identified and removed, leaving 918. The original hospital data come from the 1980s~\cite{detrano1989}. The Kaggle dataset is released under the Open Database License (ODbL v1.0), and the original UCI data are licensed under CC BY 4.0. The dataset consists of 918 patients, 11 features and one binary label.
+
+\subsection{Variables, target and class balance}\label{sec:data-variables}
+
+The dataset consists of five numerical variables: Age (years), RestingBP (mm\,Hg), Cholesterol (mg/dL), MaxHR (beats per minute) and Oldpeak (mm). It also has six categorical variables: Sex, ChestPainType, FastingBS, RestingECG, ExerciseAngina and ST\_Slope. FastingBS was treated as a category even though it is stored as 0/1. The variables Oldpeak and ST\_Slope come from an exercise ECG test. Oldpeak refers to how far the ST segment drops during exercise compared to at rest~\cite{janosi1989}; 0 is normal, and a bigger number is more suggestive of CAD. ST\_Slope indicates which way the ST segment is tilted at peak exercise~\cite{janosi1989}: Up is usually normal, Flat is more suggestive of CAD, and Down is most suggestive of CAD~\cite{gibbons2002}. The binary label is called HeartDisease, but it refers to coronary artery disease (CAD). CAD was diagnosed by angiography, with more than 50\% narrowing of an artery counted as disease~\cite{janosi1989}. The original label (num) ranged from 0 to 4; 0 was translated to absence of CAD, and 1--4 to 1, presence of CAD. Of the 918 patients, 508 have CAD (55.3\%) and 410 do not (44.7\%), so the label is mildly imbalanced.
+
+\subsection{Hospital source reconstruction}\label{sec:data-hospital}
+
+The Kaggle file has no hospital column, so the source hospital of each patient had to be reconstructed. This was required to test whether the clusters reflect the hospital rather than the patients (research question 2). The four original UCI files contain 303 patients from Cleveland, 294 from Hungary, 123 from Switzerland and 200 from VA Long Beach, 920 patients altogether~\cite{janosi1989}. In these files, categories are stored as number codes, missing values as ``?'' and the CAD label as 0--4; these codes were converted to Kaggle's labels before matching. Matching was performed in two steps, and the diagnosis was strictly withheld. Candidates were first paired on Age, Sex and ChestPainType, the three features with no missing values. They were then retained only if the other eight features were equal, or missing in the UCI file. In total, 909 patients matched exactly one UCI record, nine matched two or more, and no patient was left unmatched. The nine patients with several matches were resolved using row order, as the Kaggle file is stacked by hospital. The reconstruction was checked in two ways: the row order agreed with the matching for all 918 patients, and the label, used only after matching, agreed with the original UCI label for all 918 patients. The final counts were Cleveland 303, Hungary 293, Switzerland 123 and VA 199, a total of 918 (Table~\ref{tab:hospitals}). The number of patients fell from 920 to 918 because Kaggle removed one Hungarian and one VA record, likely duplicates. The 270 Statlog records removed by Kaggle (Section~\ref{sec:data-source}) were all copies of Cleveland patients rather than separate patients~\cite{stoner2026audit}. The reconstructed hospital column was used only to evaluate the clusters and never to build them.
+
+\begin{table}[h]
+\caption{Patients per hospital}\label{tab:hospitals}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Hospital & Patients & CAD rate & Median age \\
+\midrule
+Cleveland & 303 & 45.9\% & 56 \\
+Hungary & 293 & 36.2\% & 49 \\
+VA Long Beach & 199 & 74.4\% & 60 \\
+Switzerland & 123 & 93.5\% & 56 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Zeros, missing values and Kaggle's filled-in values}\label{sec:data-missing}
+
+The Kaggle dataset has Cholesterol recorded as 0 for 172 patients (18.7\%), of which 49 are VA and 123 are Swiss patients; 100\% of Swiss patients have cholesterol recorded as 0. One patient had RestingBP recorded as 0. Both the Cholesterol and blood pressure values are biologically impossible and were therefore treated as missing. Thirteen patients had Oldpeak less than 0, of which 11 were Swiss and 2 were VA patients; negative Oldpeak values are possible, so they were retained but flagged. In the original UCI files, Cleveland had no missing values, Hungary had 65\% of ST\_Slope missing, and VA had 51\% of ST\_Slope missing and about 27\% missing values each for RestingBP, MaxHR, ExerciseAngina and Oldpeak. Switzerland had 61\% of FastingBS missing and 100\% of Cholesterol missing. Fig.~\ref{fig:missing} shows that the missingness of attributes depends on the hospital and is not random. The Kaggle file has no blanks apart from the zeros, so 514 originally blank cells must have been filled with an undocumented method. The 307 missing ST\_Slope cells were filled using the diagnosis: in the presence of CAD they were filled with Flat, and in the absence of CAD with Up; Down was never used. A similar pattern was applied to fill the missing values in FastingBS, ExerciseAngina and Oldpeak. This finding unveiled a hidden label leak, which was first reported by a public audit~\cite{stoner2026audit} and verified in this study (Fig.~\ref{fig:leak}). This was dealt with by restoring all the blank cells and refilling them with our own method (Section~\ref{sec:data-imputation}). Lastly, Kaggle's version was kept as a sensitivity analysis (S3).
+
+\subsection{Imputation}\label{sec:data-imputation}
+
+The hospital medians were not used to impute the missing values, as Switzerland had no real cholesterol; hence there was no median that could be used. Furthermore, using the hospital median values would bleed hospital information into the features, which would bias the hospital check in research question 2. A KNN imputer with $k = 5$ was used to impute the missing values; diagnosis and hospital labels were withheld, and this was enforced with asserts. The categorical variables were one-hot encoded, blanks were retained, and all the numerical variables were standardised. Subsequently, the numbers were converted back to original units, FastingBS was rounded to 1 if $\geq 0.5$, categorical variables were imputed by majority vote among the neighbours, and ties in ST\_Slope, 22 out of 307 (7\%), were resolved by column order. The imputation was checked: missing values came down from 1,505 cells to 0, and the real values were unchanged. Our filled-in values are mixed by diagnosis and do not split perfectly like Kaggle's. For instance, among patients with no CAD, 117 got ST\_Slope as Up, 72 as Flat and 3 as Down. Thus there is no sign of the label leak (Fig.~\ref{fig:leak}). It was also observed that KNN produced Down for 7 patients, which Kaggle never used. The imputation does have a few limitations, as the imputed cholesterol values are squeezed towards the middle (SD 23.8 vs 58.6 for real values). Swiss patients' cholesterol values are 100\% borrowed from patients of other hospitals; this was tested in S1, which runs without Switzerland, and S2, which runs without cholesterol.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig2_missing_by_hospital.png}
+\caption{Share of values missing in the original hospital records, by feature and hospital.}\label{fig:missing}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig3_kaggle_leak.png}
+\caption{Filled-in ST\_Slope values by diagnosis for the 307 patients whose ST\_Slope was missing in the original records: the Kaggle file's values (left) and our KNN-imputed values (right).}\label{fig:leak}
+\end{figure*}
+
+%% ============================================================
+\section{Methodology}\label{sec:methods}
+%% ~1,200 words
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_pipeline.png}
+\caption{Study pipeline. The diagnosis and the hospital are excluded from every step until evaluation. The Gower reference track uses the imputed features before encoding.}\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Pipeline overview}\label{sec:method-overview}
+
+The study employed an unsupervised approach; there was no prediction, hence the absence of a test set. The data was acquired from Kaggle, a source audit was performed, and the missing values were filled in using imputation. The data was then compressed using PCA for linear compression and an autoencoder for nonlinear compression, with the uncompressed (Raw) features as a baseline and Gower distance as a reference. The features were then clustered using k-Means and Agglomerative clustering. The clusters were evaluated using bootstrap stability across 100 resamples, Cram\'{e}r's V for disease linkage, and V, NMI and the disease gap within hospitals for hospital linkage. Lastly, five sensitivity analyses were run (Fig.~\ref{fig:pipeline}). The diagnosis and the hospital label were withheld during the entire model training process until the evaluation, and this was enforced with asserts in the code. The preprocessing, scaling, PCA and autoencoder used all 918 patients (the autoencoder with an 80/20 split for early stopping, Section~\ref{sec:method-representations}), which is appropriate as no label information was included. The disease label and hospital were reintroduced post hoc to evaluate the clusters.
+
+\subsection{Encoding and scaling}\label{sec:method-encoding}
+
+The same table was fed into both PCA and the autoencoder to maintain a fair benchmark comparison. The table had 18 columns in total. The 5 numerical features, Age, RestingBP, Cholesterol, MaxHR and Oldpeak, were standardised to mean 0 and SD 1. Three categorical features, Sex, FastingBS and ExerciseAngina, were each converted into one binary column, as two columns would count the same entry twice. The three multi-category features ChestPainType, RestingECG and ST\_Slope had 4, 3 and 3 categories respectively and were converted to one column per category, resulting in 10 columns; hence all categories were retained. PCA resulted in 0\% variance for the last 3 components, as each multi-category group has one extra column; this confirms the table was constructed correctly.
+
+\subsection{Representations: Raw, PCA and autoencoder}\label{sec:method-representations}
+
+The study used three distinct data representations to assess the impact of different representation techniques. Firstly, a Raw baseline used the 18-column table without any modifications and no compression. It served as a simple baseline to evaluate whether compression adds value. Secondly, PCA was used for linear compression. The rule was fixed before evaluating the label: the least number of components reaching at least 80\% variance. This rule gave 7 components, retaining 83.2\% of the variance. As the common rule of thumb for PCA is 90--95\%~\cite{jolliffe2016}, sensitivity analyses were run at 92.4\% and 96.4\%, retaining 10 and 12 components respectively. Thirdly, an autoencoder was used for nonlinear compression. It was built in PyTorch. The autoencoder was shaped as $18 \rightarrow 12 \rightarrow 7 \rightarrow 12 \rightarrow 18$, with ReLU applied between the layers. The autoencoder bottleneck was set at 7, the same as PCA, to maintain a fair comparison. The autoencoder was deliberately kept small (649 parameters), as there were only 918 patients. ReLU was used because, in its absence, an autoencoder learns nearly the same as PCA~\cite{kramer1991,hinton2006}. The data was split 80/20: 734 patients were used for training and 184 for validation. The validation set was used solely for early stopping; hence no labels were used. Loss was evaluated using reconstruction error (MSE). The model was trained with the Adam optimiser~\cite{kingma2015} with a learning rate of 0.001, weight decay of 0.0001 and a batch size of 32 patients. The maximum number of epochs was set to 500, and training stopped early if there was no improvement for 20 epochs; the best weights were retained. The seed was fixed at 42 before any analysis and was not picked based on better results. After training, all 918 patients were encoded into 7 values each. Lastly, four more seeds (0, 1, 2 and 3) were run as a sensitivity check.
+
+\subsection{Clustering and choice of k}\label{sec:method-clustering}
+
+Two clustering algorithms were utilized: k-Means clustering with 20 restarts and the seed set to 42, and Agglomerative clustering with Ward's linkage. There were 3 representations and 2 clustering algorithms employed in the study; thus 6 pipelines were evaluated. The number of clusters $k$ was tested from 2 to 6. The rule was fixed in advance to choose the $k$ with the highest Silhouette score~\cite{rousseeuw1987}, and no label was used to make this decision. The Silhouette score was computed in one shared space, the 18-column table, for all the pipelines, and not in each pipeline's own space. This was done because each space has its own scale; the autoencoder's scale is arbitrary, and thus clusters can appear tighter than they are. The Davies--Bouldin index~\cite{davies1979} was used as a second opinion. The internal scores acted as supporting evidence only, and success was judged by stability, clinical meaning and the hospital check (Section~\ref{sec:method-evaluation}).
+\subsection{Gower reference track}\label{sec:method-gower}
+
+A Gower reference track was utilized, as one-hot encoding together with Euclidean distance treats categories awkwardly, and Gower distance was built for mixed data~\cite{gower1971}. The imputed features before encoding, which stored categories as words, were used as inputs; the disease label and hospital were withheld. Gower distance was calculated by dividing the absolute difference by the feature's range for numerical variables; for categorical variables, it was taken as 0 if the categories were the same and 1 if they were different. This was then averaged over the 11 features. For Agglomerative clustering, average linkage was used, as Ward's linkage requires Euclidean distances. The same rule was applied while choosing $k$ (2 to 6), where the $k$ with the highest Silhouette score was selected; the Silhouette score here was measured in Gower distance, and $k = 4$ was chosen. Gower was used as a reference and not as a 7th pipeline in the primary comparison.
+
+\subsection{Evaluation}\label{sec:method-evaluation}
+
+The quality of the resulting clusters was evaluated based on stability, clinical meaning and a hospital check. Stability was evaluated using 100 bootstrap resamples, with the seed fixed to 42~\cite{hennig2007}. The clustering was re-run on each resample, and the representation was not modified and kept fixed. The agreement of the bootstrap clusters with the original clusters was measured with ARI~\cite{hubert1985} and then averaged. The disease label and hospital were withheld during this step. The clinical meaning of each cluster was evaluated based on the CAD rate in each cluster. A chi-square test of cluster against the CAD label was performed, with Cram\'{e}r's V as the effect size. Moreover, NMI and ARI with the CAD label were computed; as $k = 2$ was selected, ARI is appropriate. The hospital check was done by measuring Cram\'{e}r's V and NMI between the cluster and hospital. The CAD gap between clusters was also measured within Cleveland and within Hungary; as the hospital is fixed there, such a gap must come from the patients. Both measures were needed because the hospitals differ in CAD rate, ranging from 36\% to 94\%; hence clusters that follow CAD will correspond with hospitals to some extent. The differences between clusters were measured with Kruskal--Wallis for numerical variables, with $\varepsilon^2$ as the effect size, and with chi-square and Cram\'{e}r's V for categorical variables. The Benjamini--Hochberg correction~\cite{benjamini1995} was used for testing 11 features. The evaluation posed a limitation, as the clusters were built from these features; hence differences were expected. The tests describe the clusters and do not validate them.
+
+\subsection{Decision rules and sensitivity analyses}\label{sec:method-rules}
+
+All of the rules were pre-specified before any sensitivity runs were performed and committed to GitHub. Cram\'{e}r's V thresholds were set to 0.1 small, 0.3 medium and 0.5 large, based on Cohen's convention~\cite{cohen1988}. The main results had already been seen before the rules were defined; hence the thresholds came from a published convention and not from our numbers. Rule one (R1) was that the Silhouette score still picks $k = 2$. Rule two (R2) was that clusters track CAD if V (cluster $\times$ CAD) $\geq 0.3$. Rule three (R3) stated that the clusters were not hospital-driven if V (cluster $\times$ hospital) $< 0.3$ and the CAD gap was $\geq 30$ points within both Cleveland and Hungary. Lastly, rule four (R4) was that AE + k-Means still has the highest stability of all six pipelines. In the sensitivity analyses, the whole pipeline was re-run each time from the beginning. Sensitivity one (S1) was performed without Switzerland, which was removed from the beginning, even before imputation. Sensitivity two (S2) was run without the cholesterol feature. Sensitivity three (S3) was run with Kaggle's filled-in values instead of our KNN-imputed values. Sensitivity four ran the autoencoder with 5 seeds (0, 1, 2, 3 and 42). Lastly, sensitivity five ran PCA at 90\% and 95\%, where it retained 10 and 12 components respectively.
+
+%% ============================================================
+\section{Experimental setup}\label{sec:setup}
+\subsection{Hardware and software}\label{sec:setup-hw}
+
+A laptop with an Intel Core i7-10610U CPU @ 1.80\,GHz (2.30\,GHz) processor and 32\,GB RAM, running Windows 11 Pro, was used for this study. VS Code with Jupyter notebooks was used for the code. The code used Python 3.13.0, and the library versions used were pandas 3.1.1, NumPy 2.5.5, scikit-learn 1.9.1, SciPy 1.18.1, PyTorch 2.15.0 and Matplotlib 3.11.2; all of these versions are pinned in \texttt{requirements.txt} in the GitHub repository.
+
+\subsection{Seeds and reproducibility}\label{sec:setup-repro}
+
+The study used seed 42 everywhere: for k-Means, the bootstrap resamples, and the autoencoder's split and training. The 10 Jupyter notebooks containing the code are numbered in the order they need to be run in. Each notebook saves files that the next one loads. All figures and tables included in the study were generated by code from the saved results and were not made by hand. The entire pipeline was checked by verifying that the main results were reproduced exactly for all six pipelines (ARI = 1.000 against the saved clusters). The final numbers were obtained after a clean Restart and Run All. There can be minor discrepancies on other machines; for instance, the autoencoder's numbers differed in the 7th decimal, hence the pinned versions are important. All of the code used in the study can be found on GitHub at \url{https://github.com/Liba-Majeed/cardiovascular-risk-phenotyping}~(release v1.0). No dedicated GPU was used; all training ran on the CPU.
+
+
+\subsection{Metrics and why they were chosen}\label{sec:setup-metrics}
+
+ARI was used to measure cluster stability, as it measures how much two clusterings agree, corrected for chance. Cram\'{e}r's V was used to measure the effect size of a chi-square table so that it can be compared across tables; it was used to measure the CAD and hospital links. NMI was used to measure the shared information between clusters and a label; it works with any number of groups, and in our study it was used to measure the shared information with the four hospitals. Silhouette and Davies--Bouldin were used to measure how tight and separated the clusters were, only to choose $k$, and the label was withheld.
+
+%% ============================================================
+\section{Results}\label{sec:results}
+%% ~1,200 words; report results only, interpretation goes in the Discussion
+
+\subsection{Reconstruction: PCA vs autoencoder}\label{sec:res-recon}
+
+The reconstruction was measured on the 184 patients set aside for validation, using reconstruction error (MSE). PCA at 7 components was fitted on the same 734 training patients as the autoencoder, and its MSE came to 0.073. For the autoencoder with the seed set to 42, the MSE came to 0.072; training stopped at 289 epochs. The MSE for the untrained autoencoder was 0.622. Across five seeds, the autoencoder MSE was $0.070 \pm 0.011$, and 2 out of 5 seeds beat PCA. Seed 2 had the lowest MSE at 0.051, and without it the mean MSE is around 0.075. The difference to PCA is 0.003, which is smaller than the seed SD of 0.011; hence the two are tied.
+
+\subsection{Choice of k and internal metrics}\label{sec:res-k}
+
+$k$ was chosen as 2, as it had the highest Silhouette score for all six pipelines. Davies--Bouldin agreed for 4 out of 6 pipelines; for the k-Means pipelines, its value at $k = 5$ was lower by only around 0.02, hence effectively equal. At $k = 2$, the Silhouette scores for PCA + k-Means and Raw + k-Means were 0.173, PCA + Agglomerative 0.152, Raw + Agglomerative 0.144, Autoencoder + k-Means 0.129 and Autoencoder + Agglomerative 0.109. All are low, between 0.11 and 0.17, indicating a weak and overlapping structure. The clusters formed by k-Means were more balanced in size than those of Agglomerative clustering.
+
+\subsection{Stability}\label{sec:res-stability}
+
+The mean bootstrap ARI $\pm$ SD for k-Means with the autoencoder, Raw and PCA was $0.964 \pm 0.037$, $0.927 \pm 0.039$ and $0.927 \pm 0.040$ respectively, and for Agglomerative clustering with the autoencoder, Raw and PCA it was $0.684 \pm 0.109$, $0.530 \pm 0.138$ and $0.491 \pm 0.127$ respectively (Fig.~\ref{fig:stability}). All the k-Means pipelines are stable, and all Agglomerative pipelines are unstable. When the autoencoder and PCA with k-Means were compared on the same 100 resamples, the autoencoder was higher by 0.037 on average, with a 95\% range from $-0.069$ to 0.123, which crosses zero. The autoencoder was more stable in 81\% of the resamples.
+
+\begin{table*}[t]
+\caption{Main results (k = 2). Stability is the mean adjusted Rand index over 100 bootstrap resamples (standard deviation in brackets). CAD rate is shown for the high-risk / low-risk cluster.}\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Pipeline & Stability & CAD rate & Disease V & Hospital V & Hospital NMI & Gap Cleveland & Gap Hungary \\
+\midrule
+Raw + k-Means & 0.93 (0.04) & 77.7\% / 29.2\% & 0.49 & 0.41 & 0.091 & 46.9 & 48.3 \\
+PCA + k-Means & 0.93 (0.04) & 77.6\% / 29.1\% & 0.49 & 0.41 & 0.091 & 47.6 & 46.8 \\
+AE + k-Means & 0.96 (0.04) & 80.1\% / 37.4\% & 0.42 & 0.23 & 0.026 & 41.0 & 64.0 \\
+Raw + Agglomerative & 0.53 (0.14) & 75.5\% / 20.9\% & 0.53 & 0.40 & 0.092 & 52.4 & 48.4 \\
+PCA + Agglomerative & 0.49 (0.13) & 74.9\% / 26.8\% & 0.47 & 0.38 & 0.079 & 41.5 & 46.7 \\
+AE + Agglomerative & 0.68 (0.11) & 81.5\% / 40.2\% & 0.40 & 0.16 & 0.013 & 41.6 & 59.0 \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\subsection{Clinical separation and hospital association}\label{sec:res-clinical}
+
+The core results are as follows (Table~\ref{tab:main}). High-risk clusters captured a significantly higher CAD prevalence than low-risk clusters. For k-Means, Raw came to 77.7\% vs 29.2\%, PCA to 77.6\% vs 29.1\% and the autoencoder to 80.1\% vs 37.4\%. The clusters followed a similar pattern for Agglomerative clustering, where Raw came to 75.5\% vs 20.9\%, PCA to 74.9\% vs 26.8\% and the autoencoder to 81.5\% vs 40.2\%. Cram\'{e}r's V with CAD was 0.486 for Raw + k-Means, 0.486 for PCA + k-Means, 0.423 for Autoencoder + k-Means, 0.529 for Raw + Agglomerative, 0.475 for PCA + Agglomerative and 0.401 for Autoencoder + Agglomerative. All of them were $\geq 0.3$ ($p < 10^{-33}$). Cram\'{e}r's V with hospital was 0.411 for Raw + k-Means, 0.412 for PCA + k-Means, 0.226 for Autoencoder + k-Means, 0.403 for Raw + Agglomerative, 0.380 for PCA + Agglomerative and 0.158 for Autoencoder + Agglomerative. NMI with hospital was 0.091 for PCA + k-Means and 0.026 for Autoencoder + k-Means. Across groups (Fig.~\ref{fig:hospitals}), Autoencoder + k-Means allotted smaller shares of every hospital to the high-risk cluster than PCA + k-Means: for Hungary it was 29.4\% vs 35.5\%, for Cleveland 41.6\% vs 43.6\%, for Switzerland 43.9\% vs 69.9\%, and for VA 60.3\% vs 87.4\%. The spread across hospitals was 52 percentage points for PCA and 31 for the autoencoder. The CAD gap between clusters within each hospital, for PCA + k-Means vs Autoencoder + k-Means, was 47.6 vs 41.0 points for Cleveland, 46.8 vs 64.0 for Hungary and 39.3 vs 22.6 for VA. All pipelines kept a gap of 40--64 points within Cleveland and Hungary. Switzerland's gap was only about 2--6 points, as 93.5\% of Swiss patients had CAD and only 8 patients were without CAD; hence it was not interpretable.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig4_stability.png}
+\caption{Cluster stability across 100 bootstrap resamples. Dots are resamples; the black line is the mean.}\label{fig:stability}
+\end{figure}
+
+\subsection{Cluster profiles}\label{sec:res-profiles}
+
+The two stable pipelines, Autoencoder + k-Means and PCA + k-Means, were profiled without using the labels (Fig.~\ref{fig:features}). The top three features for the autoencoder were Oldpeak ($\varepsilon^2$ 0.734; median 0.0 vs 1.8), ExerciseAngina (V 0.500) and ST\_Slope (V 0.449). The top three features for PCA were ST\_Slope (V 0.545), ExerciseAngina (V 0.482) and ChestPainType (V 0.450). Both pipelines agree on the importance of the exercise test features. The largest differences between the pipelines were in the effect size of Oldpeak, which was 0.734 for the autoencoder and 0.234 for PCA; MaxHR, which was 0.434 for PCA and 0.061 for the autoencoder; and Age, which was 0.354 for PCA and 0.061 for the autoencoder. The median age in the high-risk vs low-risk cluster was 59 vs 48 for PCA and 57 vs 52.5 for the autoencoder. Cholesterol was the weakest feature in both pipelines; its effect size was 0.025 for PCA and 0.008 for the autoencoder. After the Benjamini--Hochberg correction, RestingECG was not significant for the autoencoder pipeline ($p = 0.854$), whereas all features were significant for PCA. The median age by hospital was 49 for Hungary, 56 for Cleveland, 56 for Switzerland and 60 for VA.
+
+\subsection{Gower reference track}\label{sec:res-gower}
+
+For the Gower reference track, $k$ was chosen as 4, with a Gower Silhouette of 0.241, and the cluster sizes were 499, 347, 62 and 10. The split between the clusters was mostly driven by yes/no features; the two big clusters were split almost exactly by exercise angina, yes vs no (99\% each). The CAD rate per cluster was 84.7\%, 32.9\%, 77.4\% and 20.0\% respectively. Cram\'{e}r's V with CAD for the clusters was 0.512. NMI with hospital was 0.055, which lies between Autoencoder + k-Means (0.026) and PCA + k-Means (0.091). The Gower clusters were unstable, with a bootstrap ARI of $0.543 \pm 0.286$. Measured with the Gower Silhouette, Gower scored highest at 0.241, and the autoencoder pipelines scored lowest, at 0.152 for k-Means and 0.116 for Agglomerative.
+\subsection{Sensitivity analyses and autoencoder seeds}\label{sec:res-sensitivity}
+
+In all sensitivity analyses, $k$ was still chosen as 2, meeting rule 1, and both PCA and the autoencoder kept a Cram\'{e}r's V with CAD of at least 0.3, meeting rule 2, except for one autoencoder seed (see below) (Table~\ref{tab:sensitivity}). For rule 3, i.e.\ the link with the hospital, PCA + k-Means fails in every analysis, as its hospital V is between 0.40 and 0.44, and Autoencoder + k-Means passes in every analysis. Sensitivity analysis one was run without Switzerland, where the hospital V for PCA rose from 0.412 to 0.440, and for the autoencoder it fell from 0.226 to 0.154. Stability was 0.932 for PCA and 0.930 for the autoencoder; hence rule 4 was not met, even though the difference was only 0.002, which is far smaller than the SD ($\sim$0.04). Sensitivity two was run without cholesterol, and it followed a similar pattern to the main analysis; Autoencoder + k-Means split almost perfectly on ST\_Slope, and its stability came to 1.000. Sensitivity three was run with Kaggle's filled-in values, where the CAD link rose: for the autoencoder it went up from 0.423 to 0.604, and for PCA from 0.486 to 0.567. The gaps grew larger in the hospitals with filled-in values: Hungary rose from 64.0 to 78.5 points for the autoencoder, and VA rose from 22.6 to 52.1 for the autoencoder and from 39.3 to 61.5 for PCA. The gaps changed very little in the hospital with no fills: Cleveland went from 41.0 to 46.8 for the autoencoder and from 47.6 to 50.2 for PCA. The five seeds for the autoencoder had a CAD V of $0.367 \pm 0.169$, a hospital V of $0.254 \pm 0.049$ and a stability of $0.939 \pm 0.080$. Four out of the 5 seeds passed rules 2 and 3. Seed 2 had a CAD V of 0.079, but its stability came to 0.997, and its clusters split on RestingECG. Sensitivity five was run with PCA at 10 (92.4\%) and 12 (96.4\%) components; the results were similar, with a CAD V of 0.486--0.491, a hospital V of 0.411--0.414 and a stability of about 0.93.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig5_hospital_composition.png}
+\caption{Share of each hospital's patients placed in the high-risk cluster, PCA and autoencoder (k-Means).}\label{fig:hospitals}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig6_feature_effects.png}
+\caption{Effect size of each feature between the two clusters ($\varepsilon^2$ for continuous features, Cram\'er's V for categorical features).}\label{fig:features}
+\end{figure}
+
+\begin{table*}[t]
+\caption{Sensitivity analyses for PCA + k-Means and autoencoder (AE) + k-Means. ``Not hospital-driven'' applies the criterion fixed in advance.}\label{tab:sensitivity}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+& \multicolumn{4}{c}{PCA + k-Means} & \multicolumn{4}{c}{AE + k-Means} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Analysis & Disease V & Hospital V & Stability & Not hosp.-driven & Disease V & Hospital V & Stability & Not hosp.-driven \\
+\midrule
+Main & 0.49 & 0.41 & 0.93 & no & 0.42 & 0.23 & 0.96 & yes \\
+Without Switzerland & 0.53 & 0.44 & 0.93 & no & 0.50 & 0.15 & 0.93 & yes \\
+Without cholesterol & 0.50 & 0.40 & 0.93 & no & 0.41 & 0.26 & 1.00 & yes \\
+Kaggle's filled values & 0.57 & 0.40 & 0.94 & no & 0.60 & 0.21 & 0.90 & yes \\
+PCA, 10 components (92\%) & 0.49 & 0.41 & 0.93 & no & -- & -- & -- & -- \\
+PCA, 12 components (96\%) & 0.49 & 0.41 & 0.93 & no & -- & -- & -- & -- \\
+Five AE seeds, mean (SD) & -- & -- & -- & -- & 0.37 (0.17) & 0.25 (0.05) & 0.94 (0.08) & 4 of 5 \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+
+%% ============================================================
+\section{Discussion}\label{sec:discussion}
+%% ~900 words
+
+\subsection{Answers to the research questions}\label{sec:disc-rq}
+
+The first research question asked whether nonlinear compression makes better clusters than linear compression. The compression itself was a tie, with PCA reaching a reconstruction error of 0.073 with 7 components and the autoencoder reaching $0.070 \pm 0.011$ across five seeds with the same dimensions as PCA. This finding is consistent with Grinsztajn et al.~\cite{grinsztajn2022}, which says deep learning often does not beat simple methods on tabular data. However, for clustering there was no clear winner, and hence it was a trade-off: PCA has a slightly stronger CAD link, with V 0.49 vs 0.42, and gives the same result every time. The autoencoder, on the other hand, is much less hospital-driven but depends heavily on the seed, as the clusters of 1 out of 5 seeds came out to be clinically meaningless. It was identified that the clustering algorithm had a stronger impact than the representation, as k-Means was stable for every representation, whereas Agglomerative clustering was unstable for every representation.
+
+The second research question asked whether the clusters represented the patients or the hospitals the patients came from. The answer is that they represent both. They represent patients, as within Cleveland and Hungary all pipelines keep CAD gaps of 40--64 points. However, they represent hospitals too, as PCA's clusters partly sorted patients by hospital: their hospital V was 0.41 and the spread was 52 points, compared with the autoencoder's 31. As the hospitals differ in CAD rate (36--94\%), a portion of PCA's extra CAD separation probably comes from sorting by hospital.
+
+The third research question asked whether hidden data problems mislead clustering. This question came into being after the Kaggle leak was identified, and the answer is yes. The clusters built with Kaggle's filled-in values appear clinically more relevant: the autoencoder's V went up from 0.42 to 0.60. The increase lies where the majority of fills were made, i.e.\ Hungary and VA, and hardly appears in Cleveland, which had no filled-in values at all. This suggests the fills were the cause and the increase was not by chance. Thus, clustering done on the Kaggle file can overstate the meaningfulness of the clusters.
+
+Lastly, one lesson that can be taken from all three is that stability is not equal to meaningfulness. Seed 2 of the autoencoder was the most stable, with a score of 0.997, but its clusters simply split on RestingECG and hence had a CAD V of only 0.079. Thus, clusters need to be judged on several criteria.
+
+\subsection{Comparison with previous work}\label{sec:disc-previous}
+
+These findings can be compared with existing work in three areas: comparing PCA and autoencoders, site effects, and the same dataset. Alkhayrat et al.~\cite{alkhayrat2020} compared PCA with autoencoders followed by k-Means clustering on telecom data, and they judged the clusters with Silhouette and Davies--Bouldin in each method's own space. Our study used one shared space and also measured stability and clinical relevance, and checked for site effects. Khalid and Prieto-Alhambra~\cite{khalid2019} combined an autoencoder with clustering on electronic health records and dropped patients with incomplete data; our study, on the other hand, imputed missing values and retained all patients. Zech et al.~\cite{zech2018} found that deep learning models trained on chest X-rays partly learned which hospital an image came from; this study found a similar site effect in unsupervised clusters. Shaikh et al.~\cite{shaikh2027} used the same dataset, performed logistic regression and reached an accuracy of 86\%; ExerciseAngina and ST\_Slope Flat were the strongest predictors in their study, which treated the data as complete. However, as 33\% of ST\_Slope values were filled in by Kaggle using the diagnosis, the importance of this feature was likely partly inflated. Lastly, a public audit by Stoner~\cite{stoner2026audit} identified the leak and showed that reverting the filled-in values lowered supervised accuracy from 86.4\% to 79.3\%. Our study shows that the same leak inflates the meaning of unsupervised clusters as well.
+
+\subsection{Why PCA follows hospitals and the autoencoder does not}\label{sec:disc-why}
+
+One question that arises from the findings is why PCA follows hospitals while the autoencoder does not. A reasonable explanation is that PCA's first component is driven mostly by Age and MaxHR (loadings 0.52 and $-0.49$), and PCA's clusters are partly split on age, with an age effect size of 0.354 (Fig.~\ref{fig:features}). The hospitals differ in age: Hungary's median age is 49, while VA's median age is 60. A split based on age therefore also sorts hospitals, as 87\% of VA patients, the oldest, were in PCA's high-risk cluster, compared with 35\% of Hungarian patients, the youngest (Fig.~\ref{fig:hospitals}). On the other hand, the autoencoder clusters mainly split on Oldpeak, with an effect size of 0.734 and very little age difference (0.061); thus, they were less separated by hospital. This explanation is supported by sensitivity one, which ran without Switzerland: PCA's hospital link rose from 0.41 to 0.44, as Hungary and VA are the cleanest age contrast left; thus, it is not a Switzerland artefact. However, it does not explain everything, as Switzerland has the same median age as Cleveland (56), yet 70\% of Swiss patients are in PCA's high-risk cluster. Lastly, PCA and the autoencoder agree almost perfectly in Cleveland (44\% vs 42\%), the only hospital among the four without any missing values, and they differ most where missingness was heavy, as in VA and Switzerland. This is consistent with missing data and imputation driving part of the difference between the two.
+
+\subsection{Implications for users of this dataset}\label{sec:disc-implications}
+
+These findings have practical significance for users of this dataset. The Kaggle file is widely used, with nearly 2,000 notebooks on Kaggle, and many of them appear to treat the dataset as clean and complete. The values filled in by Kaggle sit in some of the strongest features, such as ST\_Slope, ExerciseAngina, Oldpeak and FastingBS, which are often reported as strong predictors. Supervised models trained on this file can report inflated accuracy, as the Stoner audit showed~\cite{stoner2026audit}, and unsupervised clusters, as in our study, can look more clinically relevant than they actually are. A possible fix to avoid these problems is to use the original UCI files with the blanks restored, or at least to flag the 514 filled-in cells and report the hospital and missingness. A key takeaway is to evaluate where a dataset comes from before trusting the results that come from it.
+
+\subsection{Limitations and threats to validity}\label{sec:disc-limitations}
+
+This study has several limitations. The data is from the 1980s, and diagnosis and treatment, such as statins and CT angiography, have evolved since then; hence the cluster profiles may differ today. Around 22\% of the cholesterol and 33\% of the ST\_Slope values were imputed, and imputation caused the cholesterol values to be squeezed towards the middle. Sensitivity analyses one and two tested this, but it cannot be entirely ruled out. As $k = 2$ was chosen with weak Silhouette scores of 0.11--0.17, the structure is weak, and finer subgroups may exist. The internal metrics favour their own geometry: the shared space suits PCA and Raw better, and the Gower space suits Gower better; thus, they were used only as supporting evidence. The autoencoder was sensitive to the seed, and its numbers also differed slightly between machines. A preprint suggests that the chest pain categories may have been stored in reverse~\cite{pattabhi2026}. This does not affect the clustering maths, but it does affect how the chest pain profiles are interpreted. Lastly, the study was done on a single dataset and does not have an external replication yet; a recent multi-hospital dataset is the natural next step.
+
+%% ============================================================
+\section{Conclusion}\label{sec:conclusion}
+%% ~300 words
+
+This study compared PCA and autoencoders for clustering patients, and asked whether the clusters reflect the hospitals or the patients. PCA and autoencoders tied on compression, with PCA reaching a reconstruction error of 0.073 and the autoencoder reaching $0.070 \pm 0.011$. For clustering, there was no clear winner, and it was a trade-off: PCA had a slightly stronger CAD link, with V 0.49, and gave the same result every time, but it partly sorted the patients by hospital, with a hospital V of 0.41. On the other hand, the autoencoder pipelines were much less hospital-driven, with a hospital V of 0.23, but 1 out of 5 seeds gave clinically meaningless clusters. For clustering, it was also found that k-Means was stable for all representations and Agglomerative clustering was not. The clusters were found to represent both the patients and the hospitals, as CAD gaps of 40--64 points remained within single hospitals such as Cleveland and Hungary. It was also found that Kaggle's 514 cells that were filled using the diagnosis make the clusters appear more clinically meaningful than they are in reality.
+
+This study demonstrates the importance of verifying the origin of the data, how the missing values were imputed and the clusters' link with the hospital before running clustering on multi-hospital data. It also highlights that one score is not enough to judge clusters, and that a stable result is not always a meaningful one. In future work, we plan to repeat this study on a more recent multi-hospital dataset. We also intend to try mixed-data clustering methods such as k-prototypes, as well as variational autoencoders. Lastly, we plan to re-run the logistic regression performed by Shaikh et al.~\cite{shaikh2027} on the audited data to evaluate the effect of the leak on its accuracy and feature importance.
+
+%% ============================================================
+\backmatter
+\section*{Declarations}
+
+\begin{itemize}
+\item \textbf{Funding:} No funding was received for this work.
+\item \textbf{Competing interests:} The author declares no competing interests.
+\item \textbf{Ethics approval and consent to participate:} Not applicable; the study uses publicly available, de-identified data, and no new data were collected.
+\item \textbf{Data availability:} The Kaggle Heart Failure Prediction dataset is available at \url{https://www.kaggle.com/datasets/fedesoriano/heart-failure-prediction} under the Open Database License (ODbL v1.0). The original UCI Heart Disease files are available under CC BY 4.0 (\url{https://doi.org/10.24432/C52P4X}). The derived files are available in the GitHub repository and are shared under the ODbL, as its share-alike rule requires.
+\item \textbf{Code availability:} All code is available at \url{https://github.com/Liba-Majeed/cardiovascular-risk-phenotyping}; the submitted version is release v1.0 (\url{https://github.com/Liba-Majeed/cardiovascular-risk-phenotyping/releases/tag/v1.0}).
+\item \textbf{Author contribution:} The single author performed the conceptualisation, data curation, analysis, software, visualisation and writing.
+\item \textbf{Use of generative AI:} AI was used for coding assistance (all code was run and checked by the author), for organising section outlines, for examples of phrasing and for language editing. All text was written and verified by the author, and the author takes full responsibility for the content.
+\item \textbf{Acknowledgements:} The author thanks Dr. Hamza Zidoum for his feedback on the research proposal, in particular for pointing out the hospital and zero-cholesterol concern and for the advice on evaluating the clusters.
+\end{itemize}
+\begin{appendices}
+\section{Response to feedback}\label{app:feedback}
+
+\begin{table}[!h]
+\caption{Response to the instructor's feedback on the proposal.}\label{tab:feedback}
+\footnotesize
+\begin{tabular}{@{}p{3.3cm}p{4.6cm}@{}}
+\toprule
+Feedback & Response in this report \\
+\midrule
+Silhouette in PCA and autoencoder spaces is not comparable & All internal metrics computed in one shared space (and in Gower distance) (Section~4.4) \\
+Add cluster stability & Mean ARI over 100 bootstrap resamples (Sections~4.6, 6.3) \\
+Judge success by stability and clinical separation & Success defined by stability, CAD link and a hospital check, with rules fixed in advance (Section~4.7) \\
+Use suitable tests and correct for multiple comparisons & Chi-square and Kruskal--Wallis with Benjamini--Hochberg correction (Section~4.6) \\
+ARI with a binary label is not meaningful for $k>2$ & CAD rate per cluster, Cram\'{e}r's V and NMI; $k=2$ was selected (Sections~4.6, 6.4) \\
+One-hot encoding with Euclidean distance distorts categories & Gower distance reference track (Sections~4.5, 6.6) \\
+Data come from several hospitals; zero cholesterol at one site; clusters may recover the hospital & Hospital of origin reconstructed; hospital link and within-hospital CAD gaps tested; sensitivity analysis without Switzerland (Sections~3.3, 4.6, 6.7) \\
+Statlog may duplicate Cleveland & Confirmed: all 270 Statlog records are Cleveland duplicates (Section~3.3) \\
+Units, zero blood pressure, label is CAD & Units reported; zeros treated as missing; label described as CAD (Sections~3.2, 3.4) \\
+Check the Kaggle licence & ODbL v1.0 confirmed (Section~3.1, Declarations) \\
+Tone down overclaiming & Results reported with SD and stated as a trade-off \\
+Poster Q\&A: test on a recent dataset & Stated as a limitation and the main next step for the journal version (Sections~7.5, 8) \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{appendices}
+\bibliography{sn-bibliography}
+
+
+\end{document}
